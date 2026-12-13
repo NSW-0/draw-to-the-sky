@@ -74,7 +74,8 @@ Tick **Private networks** and click **Allow**.
    address shown under it into the phone (for example `192.168.1.23:3000/capture`).
 3. The phone shows two buttons:
    - **Take a picture:** photograph the drawing, check the preview and tap **Send to the sky**.
-     It appears on the big screen in about a second, glowing in one colour with little sparkling
+     It appears in the middle of the big screen in about a second, gently pushing the other drawings
+     out of the way, glowing in one colour with little sparkling
      stars for a few seconds so the child can find it, then it stops glowing and floats.
    - **See the photos:** every drawing on the sky, newest first. Tap the red **×** on one to delete it,
      or **Delete all** at the bottom (it asks first).
@@ -137,13 +138,14 @@ from section 4 once. It allows port 3000 on every network.
 To stop guests doing that, set a PIN in `server.py`, e.g. `ADMIN_PIN = "4321"`, and restart the server.
 The phone asks for it the first time you delete something and remembers it. The laptop never needs it.
 
-All drawings are saved as PNG files in `drawings/` and survive a restart. Only the newest 60 are shown
+All drawings are saved as PNG files in `drawings/` and survive a restart. Only the newest 100 are shown
 at once; older ones gently fade out but stay on disk.
 
 ## 6. Changing colours, speeds and sizes
 
 - **Look and motion:** the `CONFIG` block at the top of `static/sky.js` controls the background
-  (moving or still, how fast), drift and spin speeds, drawing sizes, how long a new drawing glows
+  (moving or still, how fast), drift and spin speeds, drawing sizes,
+  how long and how far a new drawing pushes the others away (`pushSeconds`, `pushGap`), how long a new drawing glows
   and sparkles, the list of glow colours (`glowColors`: each new drawing gets one, taking turns),
   and the max number on screen. Save the file and reload the Sky page.
 - **Background pictures:** the big screen uses `static/space.jpg`, the phone uses `static/phone_bg.jpg`.

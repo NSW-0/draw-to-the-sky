@@ -14,8 +14,8 @@ const CONFIG = {
   shootingStarEvery: [6, 15],   // seconds between shooting stars (random)
 
   // drawings
-  maxOnScreen: 60,              // more than this -> oldest fades out (stays on disk)
-  drawingSize: [0.11, 0.20],    // long side as a fraction of screen height (random)
+  maxOnScreen: 100,             // more than this -> oldest fades out (stays on disk)
+  drawingSize: [0.145, 0.255],  // long side as a fraction of screen height (random)
   shrinkWhenCrowded: true,      // make everyone a bit smaller when there are many drawings
   driftSpeed: [12, 34],         // pixels per second
   spinSpeed: [2, 8],            // degrees per second (random direction)
@@ -36,6 +36,9 @@ const CONFIG = {
   ],
   glowSize: 36,                 // px of glow
   haloStrength: 0.55,           // soft warm light behind a new drawing (0 = none)
+  pushSeconds: 2.5,             // a new drawing appears in the middle and pushes the others away for this long
+  pushGap: 0.08,                // empty space kept around it, as a fraction of screen height
+  pushSpeed: 2.5,               // how quickly the others are pushed away (higher = faster)
   newSizeBoost: 1.35,           // a new drawing starts this much bigger, then settles to normal
   sparklesPerSecond: 16,        // little stars around a new drawing
   sparkleSize: [16, 36],        // px
@@ -130,6 +133,7 @@ function drawShootingStar(t, dt) {
 
 // --------------------------------------------------------------- drawings ----
 const drawings = new Map(); // id -> drawing
+let pusher = null;          // the newest arrival, while it is pushing the others away
 // halo + sparkle images, one pair per glow colour (built once, reused)
 const glowArt = new Map();
 let nextGlow = Math.floor(Math.random() * CONFIG.glowColors.length);
@@ -166,13 +170,14 @@ function getGlowArt(rgb) {
   return art;
 }
 
-function makeSprites(img, rgb) {
+function makeSprites(img, rgb, fresh) {
   const scale = Math.min(1, CONFIG.spriteMaxPx / Math.max(img.naturalWidth, img.naturalHeight));
   const w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale);
   const pad = Math.ceil(CONFIG.glowSize * 1.6);
   const mk = () => { const c = document.createElement("canvas"); c.width = w + pad * 2; c.height = h + pad * 2; return c; };
   const plain = mk();
   plain.getContext("2d").drawImage(img, pad, pad, w, h);
+  if (!fresh) return { plain, glow: null, w, h, pad };
   const glow = mk();                       // used only while a new drawing is glowing
   const g = glow.getContext("2d");
   g.shadowColor = `rgb(${rgb})`; g.shadowBlur = CONFIG.glowSize;
@@ -197,10 +202,10 @@ function addDrawing(item, { fresh }) {
   const img = new Image();
   img.onload = () => {
     if (!drawings.has(d.id)) return;
-    d.sprite = makeSprites(img, d.glowRgb);
+    d.sprite = makeSprites(img, d.glowRgb, fresh);
     const dir = rand(0, Math.PI * 2);
     d.vx = Math.cos(dir) * d.speed; d.vy = Math.sin(dir) * d.speed;
-    if (fresh) { d.x = W / 2 + rand(-0.12, 0.12) * W; d.y = H / 2 + rand(-0.1, 0.1) * H; }
+    if (fresh) { d.x = W / 2; d.y = H / 2; pusher = d; }
     else { d.x = rand(0.1, 0.9) * W; d.y = rand(0.12, 0.88) * H; }
     d.state = "enter";
     enforceLimit();
@@ -262,7 +267,22 @@ function drawSparkles(d, cx, cy, alpha) {
   ctx.globalAlpha = 1;
 }
 
+// Slide a drawing out of the way of the newly arrived one, and make it drift outwards.
+function pushAway(d, r, dt) {
+  const rc = (pusher.sizeK * H * crowd * CONFIG.newSizeBoost) / 2 * 0.85;
+  let ux = d.x - pusher.x, uy = d.y - pusher.y, dist = Math.hypot(ux, uy);
+  const overlap = rc + r + CONFIG.pushGap * H - dist;
+  if (overlap <= 0) return;
+  if (dist < 1) { ux = d.vx; uy = d.vy; dist = Math.hypot(ux, uy) || 1; }  // same spot: leave the way it drifts
+  ux /= dist; uy /= dist;
+  const step = overlap * Math.min(1, dt * CONFIG.pushSpeed);
+  d.x += ux * step; d.y += uy * step;
+  const inward = d.vx * ux + d.vy * uy;
+  if (inward < 0) { d.vx -= 2 * inward * ux; d.vy -= 2 * inward * uy; }
+}
+
 function updateAndDraw(t, dt) {
+  if (pusher && (pusher.state === "leave" || pusher.age >= CONFIG.pushSeconds || !drawings.has(pusher.id))) pusher = null;
   const live = [...drawings.values()].filter((d) => d.sprite);
   if (CONFIG.shrinkWhenCrowded) {
     const target = clamp(1.15 - live.length / 70, 0.6, 1.1);
@@ -278,6 +298,7 @@ function updateAndDraw(t, dt) {
     const r = (Math.max(sp.w, sp.h) * scale) / 2 * 0.85;   // bounce radius
 
     // motion
+    if (pusher && d !== pusher) pushAway(d, r, dt);
     d.x += d.vx * dt; d.y += d.vy * dt; d.angle += d.spin * dt;
     const k = CONFIG.edgeSpring;
     if (d.x < r) d.vx += (r - d.x) * k * dt;
@@ -306,6 +327,7 @@ function updateAndDraw(t, dt) {
       s *= 1 + (CONFIG.newSizeBoost - 1) * fade * fade * (3 - 2 * fade);   // settles to normal size
     }
     const glow = glowAmount(d);
+    if (sp.glow && d.age >= CONFIG.glowSeconds) sp.glow = null;   // not needed any more: free the memory
     const by = d.y + Math.sin(t * d.bobW + d.bobPh) * d.bobAmp;
     d._hit = { x: d.x, y: by, a: d.angle, hw: (sp.w * scale * s) / 2, hh: (sp.h * scale * s) / 2 };
     updateSparkles(d, dt, long * s * 0.5);
@@ -321,7 +343,7 @@ function updateAndDraw(t, dt) {
     const sc = scale * s;
     const x0 = -(sp.w / 2 + sp.pad) * sc, y0 = -(sp.h / 2 + sp.pad) * sc;
     const ww = sp.plain.width * sc, hh = sp.plain.height * sc;
-    if (glow > 0.001) {
+    if (glow > 0.001 && sp.glow) {
       ctx.globalAlpha = alpha * glow;
       ctx.drawImage(sp.glow, x0, y0, ww, hh);
     }

@@ -99,15 +99,15 @@
   .back svg { width: 24px; height: 24px; }
   .bar h1 { font-size: 26px; flex: 1; }
   .bar .n { color: var(--green); }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-bottom: 12px; }
-  .tile { position: relative; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; padding: 14px;
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding-bottom: 12px; }
+  .tile { position: relative; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; padding: 10px;
           background: rgba(20,22,26,.92); box-shadow: inset 0 0 0 1px rgba(61,255,110,.3);
           clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px); }
   .tile img { max-width: 100%; max-height: 100%; }
-  .tile .del { position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; border-radius: 50%; border: 0; cursor: pointer;
-               display: flex; align-items: center; justify-content: center; background: var(--red); color: var(--black); }
-  .tile .del svg { width: 22px; height: 22px; }
-  .tile .when { position: absolute; left: 10px; bottom: 8px; font-size: 13px; color: var(--dim); }
+  .tile .del { position: absolute; top: 0; right: 0; width: 44px; height: 44px; padding: 6px; border-radius: 50%; border: 0; cursor: pointer;
+               display: flex; align-items: center; justify-content: center; background: var(--red) content-box; color: var(--black); }
+  .tile .del svg { width: 18px; height: 18px; }
+  .tile .when { position: absolute; left: 6px; bottom: 6px; padding: 0 6px; font-size: 12px; color: var(--white); background: rgba(6,6,7,.75); }
   .tile.going { opacity: .3; transition: opacity .3s; }
   .empty { margin: auto 0; text-align: center; color: var(--dim); }
   .empty p { margin: 0 0 18px; font-size: 18px; }
