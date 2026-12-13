@@ -26,6 +26,8 @@ and pick `static\icon.ico`.
 
 ## 1. Install (once, at home, with internet)
 
+**New Windows computer with nothing installed?** Follow the step-by-step guide in [INSTALL.md](INSTALL.md).
+
 You need **Python 3.10 or newer** (tested with 3.13). On Windows, tick "Add Python to PATH" when installing.
 
 ```bash
