@@ -7,10 +7,13 @@
 const CONFIG = {
   // background
   backgroundImage: "/static/space.jpg", // swap for any space photo
-  backgroundMoves: true,        // slow pan + zoom of the background photo
-  backgroundZoom: 1.12,         // how much bigger than the screen (room to pan)
-  backgroundCycleSeconds: 140,  // time for one slow pan loop
-  twinkles: 45,                 // extra twinkling stars on top of the photo
+  backgroundMoves: false,       // true = slow pan + zoom of the photo; false = photo stays still
+  backgroundZoom: 1.2,          // (only when it moves) how much bigger than the screen
+  backgroundCycleSeconds: 90,   // (only when it moves) time for one slow pan loop
+  twinkles: 45,                 // the brightest stars found in the photo twinkle in place
+  driftingStars: 170,           // small stars that float slowly across the still photo
+  driftSpeedStars: [3, 26],     // their speed in pixels per second (far ones slow, near ones fast)
+  driftAngle: 200,              // direction they float in degrees (0 = right, 90 = down, 180 = left)
   shootingStarEvery: [6, 15],   // seconds between shooting stars (random)
 
   // drawings
@@ -56,16 +59,46 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // ------------------------------------------------------------ background ----
 const bgImg = new Image();
 let bgReady = false;
-bgImg.onload = () => { bgReady = true; };
+bgImg.onload = () => { bgReady = true; bgCache = null; findPhotoStars(); };
 bgImg.src = CONFIG.backgroundImage;
 let bgRect = { x: 0, y: 0, w: 1, h: 1 };
+let bgCache = null;   // still photo, scaled once to the exact screen pixels (sharp + fast)
+
+function buildBgCache() {
+  const cover = Math.max(W / bgImg.naturalWidth, H / bgImg.naturalHeight);
+  const w = bgImg.naturalWidth * cover, h = bgImg.naturalHeight * cover;
+  bgRect = { x: (W - w) / 2, y: (H - h) / 2, w, h };
+  const c = document.createElement("canvas");
+  c.width = canvas.width; c.height = canvas.height;
+  const g = c.getContext("2d");
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+  // shrink in halves first: a big one-step downscale loses fine stars
+  let src = bgImg, sw = bgImg.naturalWidth, sh = bgImg.naturalHeight;
+  const tw = w * DPR, th = h * DPR;
+  while (sw / 2 > tw) {
+    const half = document.createElement("canvas");
+    half.width = Math.round(sw / 2); half.height = Math.round(sh / 2);
+    const hg = half.getContext("2d");
+    hg.imageSmoothingQuality = "high";
+    hg.drawImage(src, 0, 0, half.width, half.height);
+    src = half; sw = half.width; sh = half.height;
+  }
+  g.drawImage(src, bgRect.x * DPR, bgRect.y * DPR, tw, th);
+  bgCache = c;
+}
 
 function drawBackground(t) {
   ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
   if (!bgReady) return;
+  if (!CONFIG.backgroundMoves) {
+    if (!bgCache || bgCache.width !== canvas.width || bgCache.height !== canvas.height) buildBgCache();
+    ctx.drawImage(bgCache, 0, 0, W, H);
+    return;
+  }
+  ctx.imageSmoothingQuality = "high";
   const cover = Math.max(W / bgImg.naturalWidth, H / bgImg.naturalHeight);
   let zoom = CONFIG.backgroundZoom, px = 0.5, py = 0.5;
-  if (CONFIG.backgroundMoves) {
+  {
     const p = (t / CONFIG.backgroundCycleSeconds) * Math.PI * 2;
     zoom *= 1 + 0.035 * Math.sin(p * 0.5);
     px = 0.5 + 0.5 * Math.sin(p);          // 0..1 across the free margin
@@ -91,9 +124,86 @@ function buildFlare() {
   g.beginPath(); g.moveTo(s / 2, 4); g.lineTo(s / 2, s - 4); g.moveTo(4, s / 2); g.lineTo(s - 4, s / 2); g.stroke();
   flareSprite = c;
 }
-for (let i = 0; i < CONFIG.twinkles; i++) {
-  twinkles.push({ u: Math.random(), v: Math.random(), size: rand(8, 20), ph: rand(0, 6.28), sp: rand(0.4, 1.4) });
+// Find the brightest stars in the photo so the twinkles sit exactly on real stars.
+// If the photo can't be read, they fall back to random places.
+function findPhotoStars() {
+  twinkles.length = 0;
+  try {
+    const sw = 900, sh = Math.round(sw * bgImg.naturalHeight / bgImg.naturalWidth);
+    const c = document.createElement("canvas");
+    c.width = sw; c.height = sh;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.drawImage(bgImg, 0, 0, sw, sh);
+    const px = g.getImageData(0, 0, sw, sh).data;
+    const lum = new Float32Array(sw * sh);
+    for (let i = 0; i < sw * sh; i++) lum[i] = 0.3 * px[i * 4] + 0.59 * px[i * 4 + 1] + 0.11 * px[i * 4 + 2];
+    const found = [], R = 3;
+    for (let y = R; y < sh - R; y++) {
+      for (let x = R; x < sw - R; x++) {
+        const v = lum[y * sw + x];
+        if (v < 170) continue;
+        let isMax = true, glow = 0;
+        for (let dy = -R; dy <= R && isMax; dy++) {
+          for (let dx = -R; dx <= R; dx++) {
+            const n = lum[(y + dy) * sw + x + dx];
+            if (n > v || (n === v && (dy < 0 || (dy === 0 && dx < 0)))) { isMax = false; break; }
+            glow += n;
+          }
+        }
+        if (isMax) found.push({ x, y, score: v + glow / 49 });
+      }
+    }
+    found.sort((a, b) => b.score - a.score);
+    const minGap = sw * 0.03;
+    for (const s of found) {
+      if (twinkles.length >= CONFIG.twinkles) break;
+      if (twinkles.some((o) => Math.hypot(o.x - s.x, o.y - s.y) < minGap)) continue;
+      twinkles.push({ x: s.x, y: s.y, u: s.x / sw, v: s.y / sh,
+                      size: twinkles.length < 10 ? rand(26, 40) : rand(12, 24), ph: rand(0, 6.28), sp: rand(0.25, 0.9) });
+    }
+  } catch (e) { console.warn("could not read stars from the photo", e); }
+  while (twinkles.length < CONFIG.twinkles) {
+    twinkles.push({ u: Math.random(), v: Math.random(), size: rand(8, 20), ph: rand(0, 6.28), sp: rand(0.4, 1.4) });
+  }
 }
+
+// small stars that float across the still photo (a few depths: far = small, dim and slow)
+const drifters = [];
+const STAR_TINTS = ["255,255,255", "205,222,255", "255,236,210", "180,205,255"];
+function makeDrifter() {
+  const depth = Math.pow(Math.random(), 1.8);           // mostly far away, a few close
+  const sp = CONFIG.driftSpeedStars[0] + depth * (CONFIG.driftSpeedStars[1] - CONFIG.driftSpeedStars[0]);
+  const a = CONFIG.driftAngle * Math.PI / 180;
+  return { x: Math.random(), y: Math.random(),
+           vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+           r: 0.5 + depth * 1.6, alpha: 0.35 + depth * 0.6, tint: STAR_TINTS[Math.floor(Math.random() * STAR_TINTS.length)],
+           ph: rand(0, 6.28), tw: rand(0.3, 1.2) };
+}
+for (let i = 0; i < CONFIG.driftingStars; i++) drifters.push(makeDrifter());
+
+function drawDrifters(t, dt) {
+  if (!W) return;
+  ctx.globalCompositeOperation = "lighter";
+  for (const s of drifters) {
+    s.x += (s.vx * dt) / W; s.y += (s.vy * dt) / H;
+    // wrap around: leave one side, come back on the other
+    if (s.x < -0.02) s.x += 1.04; else if (s.x > 1.02) s.x -= 1.04;
+    if (s.y < -0.02) s.y += 1.04; else if (s.y > 1.02) s.y -= 1.04;
+    const a = s.alpha * (0.75 + 0.25 * Math.sin(t * s.tw * 6.28 + s.ph));
+    const x = s.x * W, y = s.y * H;
+    if (s.r > 1.2) {     // nearer stars get a soft glow
+      const z = s.r * 7;
+      ctx.globalAlpha = a * 0.45;
+      ctx.drawImage(flareSprite, x - z / 2, y - z / 2, z, z);
+    }
+    ctx.globalAlpha = a;
+    ctx.fillStyle = `rgb(${s.tint})`;
+    ctx.beginPath(); ctx.arc(x, y, s.r, 0, 6.2832); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = "source-over";
+}
+
 function drawTwinkles(t) {
   ctx.globalCompositeOperation = "lighter";
   for (const s of twinkles) {
@@ -369,6 +479,7 @@ function frame(now) {
   if (window.innerWidth !== W || window.innerHeight !== H) resize();
   ctx.setTransform(DPR, 0, 0, canvas.height / H, 0, 0);
   drawBackground(t);
+  drawDrifters(t, dt);
   drawTwinkles(t);
   drawShootingStar(t, dt);
   updateAndDraw(t, dt);
