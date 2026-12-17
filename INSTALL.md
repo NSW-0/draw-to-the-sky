@@ -55,6 +55,9 @@ python server.py
 
 Or double-click `start.bat`. The Sky page and the QR page open by themselves.
 
+For a **Draw to the Sky** shortcut with the star icon (on the Desktop and in this folder), double-click
+`make-shortcut.bat` once. Run it again if you move the folder.
+
 - If the **firewall** asks, tick **Private networks** and click **Allow**. Otherwise the phone can't connect.
 - Connect the phone to the **same Wi-Fi** as the computer and scan the QR code.
 - Keep the black window open while you use the app. Press **Ctrl+C** in it to stop.

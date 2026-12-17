@@ -20,9 +20,10 @@ The app uses three pictures that you add yourself. Without them it still works, 
 | `static/phone_bg.jpg` | phone background | a tall picture, at least 1170 px high looks sharp |
 | `static/icon.ico` | icon for the desktop shortcut (optional) | any square picture saved as `.ico` |
 
-To make a desktop shortcut with that icon on Windows: right-click `start.bat` → **Show more options** →
-**Send to → Desktop (create shortcut)**, then right-click the shortcut → **Properties → Change Icon…**
-and pick `static\icon.ico`.
+To make shortcuts with that icon on Windows, double-click **`make-shortcut.bat`** once. It puts a
+**Draw to the Sky** shortcut on the Desktop and one in the project folder; both start the app.
+A shortcut remembers exactly where the files are, so run `make-shortcut.bat` again after moving the
+folder or copying it to another computer.
 
 ## 1. Install (once, at home, with internet)
 
